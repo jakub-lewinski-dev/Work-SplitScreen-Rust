@@ -1,6 +1,5 @@
 # Splitscreen Workspace
 
-> Polska wersja: [README.pl.md](README.pl.md)
 
 A program for working together on a local network: notes, drawings, function graphs and a calculator
 on one screen split into panels. Several people can edit the same files at the same time and see
