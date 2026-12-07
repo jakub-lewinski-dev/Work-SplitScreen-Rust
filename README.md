@@ -1,292 +1,300 @@
 # Splitscreen Workspace
 
-Program do wspólnej pracy w sieci lokalnej: notatki, rysunki, wykresy funkcji i kalkulator
-na jednym ekranie podzielonym na panele. Kilka osób może edytować te same pliki w tym samym czasie
-i widzi zmiany innych na żywo.
+> Polska wersja: [README.pl.md](README.pl.md)
 
-To przepisanie aplikacji Electron „Work SplitScreen – LAN Notepad" od zera w Rust:
-jeden plik `.exe`, bez Node.js i bez Chromium.
+A program for working together on a local network: notes, drawings, function graphs and a calculator
+on one screen split into panels. Several people can edit the same files at the same time and see
+each other's changes live.
 
-Autorzy oryginału: Jakub Lewinski, Maciej Wiewióra.
+This is a from-scratch rewrite of the Electron app "Work SplitScreen – LAN Notepad" in Rust:
+a single `.exe`, no Node.js, no Chromium.
 
----
+Original authors: Jakub Lewinski, Maciej Wiewióra.
 
-## Spis treści
-
-1. [Szybki start](#szybki-start)
-2. [Budowanie ze źródeł](#budowanie-ze-źródeł)
-3. [Praca w sieci: host i dołączanie](#praca-w-sieci-host-i-dołączanie)
-4. [Panel boczny i lista plików](#panel-boczny-i-lista-plików)
-5. [Obszar roboczy: podział ekranu](#obszar-roboczy-podział-ekranu)
-6. [Edytor tekstu](#edytor-tekstu)
-7. [Rysowanie (Paint)](#rysowanie-paint)
-8. [Wykresy funkcji](#wykresy-funkcji)
-9. [Kalkulator](#kalkulator)
-10. [Gdzie leżą dane i jak je wyciągnąć](#gdzie-leżą-dane-i-jak-je-wyciągnąć)
-11. [Ustawienia (zmienne środowiskowe)](#ustawienia-zmienne-środowiskowe)
-12. [Limity](#limity)
-13. [Rozwiązywanie problemów](#rozwiązywanie-problemów)
-14. [Bezpieczeństwo](#bezpieczeństwo)
-15. [Różnice względem wersji Electron](#różnice-względem-wersji-electron)
-16. [Budowa programu (dla programistów)](#budowa-programu-dla-programistów)
+**Note on the interface language:** the program's UI is in Polish. This README gives each label
+as it appears on screen, followed by an English translation in parentheses, e.g.
+**Hostuj sesję** (Host session).
 
 ---
 
-## Szybki start
+## Table of contents
 
-1. Zbuduj program (patrz niżej) albo użyj gotowego `splitscreen-workspace.exe`.
-2. Uruchom go. Program sam startuje serwer sesji i łączy się z nim. Status
-   „Tryb: Host (Lokalny)" na zielono oznacza, że wszystko działa.
-3. Kliknij **+ Nowy element** i wybierz np. „Edytor tekstu". Plik pojawi się na liście po lewej.
-4. Przeciągnij plik z listy na ciemny obszar po prawej. Otworzy się w panelu.
-5. Żeby ktoś dołączył, poda Twoje IP z portem (np. `192.168.1.15:3000`) w polu **Dołącz**.
+1. [Quick start](#quick-start)
+2. [Building from source](#building-from-source)
+3. [Networking: hosting and joining](#networking-hosting-and-joining)
+4. [Sidebar and file list](#sidebar-and-file-list)
+5. [Workspace: split screen](#workspace-split-screen)
+6. [Text editor](#text-editor)
+7. [Drawing (Paint)](#drawing-paint)
+8. [Function graphs](#function-graphs)
+9. [Calculator](#calculator)
+10. [Where the data lives and how to get it out](#where-the-data-lives-and-how-to-get-it-out)
+11. [Settings (environment variables)](#settings-environment-variables)
+12. [Limits](#limits)
+13. [Troubleshooting](#troubleshooting)
+14. [Security](#security)
+15. [Differences from the Electron version](#differences-from-the-electron-version)
+16. [Internals (for developers)](#internals-for-developers)
 
 ---
 
-## Budowanie ze źródeł
+## Quick start
 
-Wymagany jest Rust (https://rustup.rs). Na Windowsie instalator może poprosić o
-„Build Tools for Visual Studio" z pakietem „Programowanie aplikacji klasycznych w C++".
-Po instalacji otwórz nowy terminal.
+1. Build the program (see below) or use a ready-made `splitscreen-workspace.exe`.
+2. Run it. The program starts a session server itself and connects to it. The green status
+   "Tryb: Host (Lokalny)" (Mode: Host (Local)) means everything works.
+3. Click **+ Nowy element** (+ New item) and pick e.g. "Edytor tekstu" (Text editor). The file
+   appears in the list on the left.
+4. Drag the file from the list onto the dark area on the right. It opens in a panel.
+5. For someone to join, they enter your IP with the port (e.g. `192.168.1.15:3000`) in the
+   **Dołącz** (Join) field.
+
+---
+
+## Building from source
+
+You need Rust (https://rustup.rs). On Windows the installer may ask for
+"Build Tools for Visual Studio" with the "Desktop development with C++" workload.
+After installing, open a **new** terminal.
 
 ```powershell
-cd ścieżka\do\splitscreen-rs
+cd path\to\splitscreen-rs
 cargo build --release
 ```
 
-Gotowy plik: `target\release\splitscreen-workspace.exe`. Jest samodzielny, można go skopiować
-w dowolne miejsce. Pierwsza kompilacja trwa kilka minut.
+The result: `target\release\splitscreen-workspace.exe`. It is self-contained and can be copied
+anywhere. The first build takes a few minutes.
 
-Testy: `cargo test` (19 jednostkowych i 2 integracyjne).
+Tests: `cargo test` (19 unit tests and 2 integration tests).
 
-Alternatywa bez Rusta u siebie: wrzuć projekt na GitHuba, a workflow
-`.github/workflows/windows.yml` zbuduje `.exe` (zakładka Actions, artefakt `splitscreen-workspace-win`).
+Alternative without Rust on your machine: push the project to GitHub; the workflow
+`.github/workflows/windows.yml` builds the `.exe` (Actions tab, artifact `splitscreen-workspace-win`).
 
 ---
 
-## Praca w sieci: host i dołączanie
+## Networking: hosting and joining
 
-Każda kopia programu zawiera serwer. Jedna osoba jest **hostem**, pozostałe do niej **dołączają**.
-Wszystkie pliki trzyma i zapisuje komputer hosta.
+Every copy of the program contains a server. One person is the **host**, the others **join** them.
+All files are stored and saved by the host's computer.
 
-### Sekcja „Tryb połączenia LAN" w panelu bocznym
+### The "Tryb połączenia LAN" (LAN connection mode) section in the sidebar
 
-| Element | Działanie |
+| Element | What it does |
 |---|---|
-| Status z kolorową kropką | zielony: tryb hosta, niebieski: połączono z innym hostem, pomarańczowy: łączenie lub rozłączono, czerwony: błąd lub wymagany PIN |
-| **Hostuj sesję** | łączy z własnym serwerem na tym komputerze i zapamiętuje, że to Ty jesteś hostem |
-| Pole IP i **Dołącz** | łączy z cudzym serwerem. Wpisz np. `192.168.1.15` (port 3000 zostanie dodany sam) albo `192.168.1.15:4000` |
-| Pole **PIN** | PIN sesji, jeśli host go ustawił |
+| Status with a coloured dot | green: host mode; blue: connected to another host; orange: connecting or disconnected; red: error or PIN required |
+| **Hostuj sesję** (Host session) | connects to the server on this computer and remembers that you are the host |
+| IP field and **Dołącz** (Join) | connects to someone else's server. Enter e.g. `192.168.1.15` (port 3000 is added automatically) or `192.168.1.15:4000` |
+| **PIN** field | the session PIN, if the host set one |
 
-Program pamięta ostatni adres, do którego dołączyłeś, i przy następnym uruchomieniu łączy się
-z nim automatycznie. Kliknięcie **Hostuj sesję** wraca do trybu hosta.
+The program remembers the last address you joined and connects to it automatically on the next start.
+Clicking **Hostuj sesję** switches back to host mode.
 
-### Jak dołączyć
+### How to join
 
-1. Host sprawdza swoje IP komendą `ipconfig` (linia „Adres IPv4").
-2. Host uruchamia program. Przy pierwszym starcie Windows zapyta o Zaporę. Trzeba zezwolić na **sieci prywatne**.
-3. Pozostali wpisują IP hosta i klikają **Dołącz**.
-4. Wszyscy muszą być w tej samej sieci lokalnej (to samo Wi-Fi lub LAN).
+1. The host finds their IP with `ipconfig` (the "IPv4 Address" line).
+2. The host starts the program. On first run Windows asks about the firewall. Allow **private networks**.
+3. Everyone else enters the host's IP and clicks **Dołącz**.
+4. Everyone must be on the same local network (same Wi-Fi or LAN).
 
-### Utrata połączenia
+### Losing the connection
 
-Po rozłączeniu program próbuje połączyć się ponownie do 10 razy, z rosnącą przerwą (od 1 do 5 s).
-Po powrocie serwer wysyła aktualny stan wszystkich plików, a Twoje lokalne zmiany niewysłane w trakcie
-awarii są nadpisywane stanem z serwera.
+After a disconnect the program tries to reconnect up to 10 times, with a growing delay (1 to 5 s).
+When the connection is back, the server sends the current state of all files, and any local changes
+that could not be sent during the outage are replaced by the server's state.
 
 ### PIN
 
-Host może wymagać PIN-u (zmienna `ACCESS_PIN`, patrz niżej). Przy złym lub brakującym PIN-ie
-program wyświetli okno „Wymagany PIN".
+The host can require a PIN (the `ACCESS_PIN` variable, see below). With a wrong or missing PIN the
+program shows a "Wymagany PIN" (PIN required) window.
 
 ---
 
-## Panel boczny i lista plików
+## Sidebar and file list
 
-Przycisk **◀** w nagłówku chowa panel do wąskiego paska, a **▶** przywraca go.
+The **◀** button in the header collapses the sidebar into a narrow strip, and **▶** restores it.
 
-### Menu „+ Nowy element"
+### The "+ Nowy element" (+ New item) menu
 
-| Pozycja | Co robi |
+| Entry | What it does |
 |---|---|
-| Edytor tekstu | tworzy `Notatka_1.txt`, `Notatka_2.txt`… |
-| Prosty Paint | tworzy `Rysunek_1.png`… |
-| Kalkulator | otwiera pływające okno kalkulatora (tylko u Ciebie, nie jest plikiem) |
-| Wykres funkcji (graph) | tworzy `Wykres_1.graph`… |
-| Otwórz plik z dysku… | wczytuje pliki z komputera (patrz niżej) |
+| Edytor tekstu (Text editor) | creates `Notatka_1.txt`, `Notatka_2.txt`… |
+| Prosty Paint (Simple Paint) | creates `Rysunek_1.png`… |
+| Kalkulator (Calculator) | opens a floating calculator window (local to you, not a file) |
+| Wykres funkcji (graph) (Function graph) | creates `Wykres_1.graph`… |
+| Otwórz plik z dysku… (Open file from disk…) | loads files from your computer (see below) |
 
-Nowy plik zawsze pojawia się u wszystkich uczestników. Wymaga to połączenia z serwerem.
+A new file always appears for all participants. Creating files requires a connection to the server.
 
-### Otwieranie plików z dysku
+### Opening files from disk
 
-Można zaznaczyć kilka naraz. Obsługiwane rozszerzenia:
+You can select several at once. Supported extensions:
 
-- **tekstowe:** `txt`, `md`, `js`, `json`, `html`, `css`, `csv`: otwierają się jako notatki (maks. 5 MB);
-- **wykresy:** `graph`: sprawdzana jest poprawność formatu;
-- **obrazy:** `png`, `jpg`, `jpeg`, `gif`, `webp`, `bmp`: stają się rysunkiem z obrazem jako tłem.
-  Obraz jest wycentrowany na białej kanwie 2000×1400 i zmniejszany, jeśli się nie mieści (nigdy nie jest powiększany).
+- **text:** `txt`, `md`, `js`, `json`, `html`, `css`, `csv`: open as notes (max. 5 MB);
+- **graphs:** `graph`: the format is validated;
+- **images:** `png`, `jpg`, `jpeg`, `gif`, `webp`, `bmp`: become a drawing with the image as its
+  background. The image is centred on a white 2000×1400 canvas and scaled down if it does not fit
+  (it is never scaled up).
 
-Jeśli plik o takiej nazwie już istnieje, serwer doda numer, np. `notatka (2).txt`.
+If a file with that name already exists, the server adds a number, e.g. `notatka (2).txt`.
 
-### Akcje na pliku (ikony przy nazwie)
+### File actions (icons next to the name)
 
-| Ikona | Akcja |
+| Icon | Action |
 |---|---|
-| ✏ (albo dwuklik na nazwie) | **zmiana nazwy**. Enter zatwierdza, Esc anuluje, kliknięcie obok też zatwierdza |
-| 💾 | **zapis na dysku**: tekst i wykres jako zwykły plik, rysunek jako PNG z tłem i wszystkimi liniami |
-| 🗑 | **usunięcie** dla wszystkich uczestników (z potwierdzeniem, bez cofania) |
+| ✏ (or double-click the name) | **rename**. Enter confirms, Esc cancels, clicking elsewhere also confirms |
+| 💾 | **save to disk**: text and graphs as plain files, drawings as PNG with the background and all strokes |
+| 🗑 | **delete** for all participants (asks for confirmation, cannot be undone) |
 
-Zasady zmiany nazwy: nazwa nie może się powtarzać, mieć więcej niż 100 znaków, zaczynać się ani kończyć
-spacją ani zawierać znaków `< > : " / \ | ? *`. Nie można też zmienić typu pliku przez rozszerzenie
-(np. z `.txt` na `.png`). W takich przypadkach serwer odrzuci zmianę i program pokaże komunikat.
+Renaming rules: the name must be unique, at most 100 characters, must not start or end with a space,
+and must not contain `< > : " / \ | ? *`. You also cannot change the file type through the extension
+(e.g. from `.txt` to `.png`). In these cases the server rejects the change and the program shows a message.
 
-Typ pliku wynika z rozszerzenia: `.png` to rysunek, `.graph` to wykres, wszystko inne to tekst.
+The file type comes from the extension: `.png` is a drawing, `.graph` is a graph, anything else is text.
 
-Podświetlone tło wiersza oznacza, że plik jest teraz otwarty w którymś panelu.
+A highlighted row background means the file is currently open in a panel.
 
 ---
 
-## Obszar roboczy: podział ekranu
+## Workspace: split screen
 
-Ekran dzielisz przeciągając plik z listy na obszar roboczy.
+You split the screen by dragging a file from the list onto the workspace.
 
-- **Pusty ekran:** upuszczenie pliku otwiera go na całym obszarze.
-- **Upuszczenie na środek panelu:** plik zastępuje to, co było w tym panelu.
-- **Upuszczenie przy krawędzi (25% szerokości lub wysokości):** panel dzieli się na dwa.
-  Lewa lub górna krawędź daje nowy plik po lewej lub u góry, prawa lub dolna po prawej lub u dołu.
-- **Podświetlenie podczas przeciągania:** niebieskie oznacza, że upuszczenie zadziała,
-  czerwone, że jest niedozwolone.
-- **Limit siatki 2×2:** na ekranie mogą być co najwyżej cztery panele. Niedozwolone upuszczenie
-  niczego nie zmienia (plik nie znika z układu).
-- **Przeciągnięcie pliku już otwartego** przenosi go w nowe miejsce.
+- **Empty screen:** dropping a file opens it across the whole area.
+- **Dropping on the middle of a panel:** the file replaces what was in that panel.
+- **Dropping near an edge (25% of the width or height):** the panel splits in two.
+  Left or top edge puts the new file on the left or on top; right or bottom edge puts it on the
+  right or at the bottom.
+- **Highlight while dragging:** blue means the drop will work, red means it is not allowed.
+- **2×2 grid limit:** the screen can hold at most four panels. A disallowed drop changes nothing
+  (the file does not disappear from the layout).
+- **Dragging an already open file** moves it to the new place.
 
-Każdy panel ma w prawym górnym rogu dwa przyciski:
+Each panel has two buttons in its top-right corner:
 
-- kwadrat: **na pełny ekran** (pozostałe panele są zamykane),
-- krzyżyk: **zamknij panel** (plik nie jest usuwany, tylko znika z ekranu).
+- square: **full screen** (the other panels are closed),
+- cross: **close panel** (the file is not deleted, it just leaves the screen).
 
-Między panelami jest suwak: przeciągnij go, żeby zmienić proporcje (zakres od 15% do 85%).
-Układ paneli jest **lokalny**: każdy uczestnik układa sobie ekran po swojemu.
-
----
-
-## Edytor tekstu
-
-Zwykły edytor wieloliniowy z kolorowaniem składni i **współbieżną edycją**.
-
-### Współpraca
-
-Kilka osób może pisać w tym samym pliku jednocześnie, także w tym samym akapicie.
-Zmiany są przekształcane tak, żeby każdy skończył z identycznym tekstem i żeby nikt nie nadpisał
-cudzej pracy. Twój kursor zostaje na właściwym miejscu, kiedy ktoś wstawi tekst wcześniej.
-
-Jeśli klient wykryje lukę w zmianach albo serwer odrzuci operację, program pobiera pełny stan pliku
-z serwera i kontynuuje od niego.
-
-### Kolorowanie składni
-
-| Element | Kolor |
-|---|---|
-| `function`, `let`, `const` | czerwony |
-| `true`, `false` | niebieski |
-| `return` | fioletowy |
-| `for`, `if`, `while` | jasnofioletowy |
-| `( )` | żółty |
-| `{ }` | fioletowy |
-| `< > =` | niebieski |
-| tekst w `"cudzysłowach"` | niebieski |
-
-Kolorowanie działa w każdym pliku tekstowym, niezależnie od rozszerzenia.
-
-Limit rozmiaru pliku tekstowego to 5 MB.
+Between panels there is a divider: drag it to change proportions (range 15% to 85%).
+The panel layout is **local**: each participant arranges their own screen.
 
 ---
 
-## Rysowanie (Paint)
+## Text editor
 
-Kanwa ma 2000×1400 pikseli i jest wspólna dla wszystkich uczestników. Rysunek to **tło (opcjonalny
-obraz) plus lista pociągnięć**, więc kilka osób rysujących naraz nie nadpisuje swoich linii.
-Cudze pociągnięcia widać na żywo, w trakcie rysowania (co ok. 50 ms).
+A plain multi-line editor with syntax colouring and **concurrent editing**.
 
-### Pasek narzędzi
+### Collaboration
 
-| Element | Działanie |
+Several people can type in the same file at once, even in the same paragraph.
+Changes are transformed so that everyone ends up with identical text and nobody overwrites
+anyone else's work. Your cursor stays in the right place when someone inserts text before it.
+
+If the client detects a gap in the changes or the server rejects an operation, the program fetches
+the full file state from the server and carries on from it.
+
+### Syntax colouring
+
+| Element | Colour |
 |---|---|
-| 12 kolorowych kółek | szybki wybór koloru (zaznaczony ma niebieski obrys) |
-| Pole koloru | dowolny kolor z palety systemowej |
-| **Pędzel** | rysowanie wybranym kolorem |
-| **Gumka** | rysuje na biało |
-| **−**, suwak, **+** | grubość od 1 do 50 px (aktualna wartość obok) |
+| `function`, `let`, `const` | red |
+| `true`, `false` | blue |
+| `return` | purple |
+| `for`, `if`, `while` | light purple |
+| `( )` | yellow |
+| `{ }` | purple |
+| `< > =` | blue |
+| text in `"quotes"` | blue |
 
-Wybranie koloru z palety automatycznie przełącza na pędzel.
+Colouring works in every text file regardless of extension.
 
-### Sterowanie myszą
-
-| Akcja | Efekt |
-|---|---|
-| lewy przycisk | rysowanie (samo kliknięcie stawia kropkę) |
-| prawy lub środkowy przycisk i przeciąganie | przesuwanie widoku |
-| kółko myszy | powiększanie i pomniejszanie wokół kursora (od 0,1× do 10×) |
-
-Rysunek nie jest przycinany do widoku. Punkty poza kanwą są ignorowane. Bardzo długie linie
-(ponad 5000 punktów) są dzielone na kilka pociągnięć.
-
-Gumka nie usuwa pociągnięć z listy, tylko zamalowuje je na biało. Dlatego rozmiar pliku rośnie
-z każdą kreską. Limit to 20 000 pociągnięć na rysunek.
-
-### Zapis
-
-Ikona 💾 na liście plików zapisuje rysunek jako **PNG** (tło i wszystkie linie złożone w jeden obraz).
-Działa także wtedy, gdy rysunek nie jest akurat otwarty w panelu.
+The size limit for a text file is 5 MB.
 
 ---
 
-## Wykresy funkcji
+## Drawing (Paint)
 
-Panel wykresu ma u góry pole wyrażenia i listę funkcji, a pod spodem siatkę ze współrzędnymi.
+The canvas is 2000×1400 pixels and shared by all participants. A drawing is **a background
+(optional image) plus a list of strokes**, so several people drawing at once do not overwrite each
+other's lines. Other people's strokes appear live while they draw (about every 50 ms).
 
-### Dodawanie funkcji
+### Toolbar
 
-1. Wpisz wyrażenie w polu (np. `x^2` albo `sin(x)`).
-2. Wciśnij **Enter** albo **+ Dodaj**.
-3. Przy błędzie zobaczysz czerwony komunikat (np. „Nieznana funkcja: foo").
-
-Każda funkcja dostaje kolejny kolor z palety sześciu. Przycisk **×** przy funkcji ją usuwa.
-**Wyśrodkuj** przywraca widok domyślny (środek układu, skala 50 px na jednostkę).
-
-### Obsługiwane wyrażenia
-
-| Co | Zapis |
+| Element | What it does |
 |---|---|
-| zmienna | `x` |
-| operatory | `+` `-` `*` `/` `^` (potęga, prawostronna: `2^3^2 = 512`) |
-| nawiasy | `( )` |
-| funkcje | `sin`, `cos`, `tan`, `sqrt`, `abs`, `ln` (logarytm naturalny), `log` (dziesiętny), `exp` |
-| stałe | `pi`, `e` |
-| mnożenie domyślne | `2x`, `2(x+1)`, `x(x+1)`, `3sin(x)` |
-| liczby | `3`, `2.5`, `1e-3` |
+| 12 coloured circles | quick colour choice (the selected one has a blue outline) |
+| Colour field | any colour from the system picker |
+| **Pędzel** (Brush) | draws in the chosen colour |
+| **Gumka** (Eraser) | draws in white |
+| **−**, slider, **+** | thickness from 1 to 50 px (current value shown next to it) |
 
-Przykłady: `x^2 - 4`, `sin(x)/x`, `2^-x`, `sqrt(abs(x))`, `-x^2` (to jest `-(x^2)`).
+Picking a colour from the palette automatically switches to the brush.
 
-Funkcja musi mieć nawias: `sin(x)`, nie `sin x`. Wyrażenia nie wykonują żadnego kodu, są czytane
-zwykłym parserem.
+### Mouse controls
 
-### Sterowanie
-
-| Akcja | Efekt |
+| Action | Effect |
 |---|---|
-| prawy lub środkowy przycisk i przeciąganie | przesuwanie widoku |
-| kółko myszy | powiększanie wokół kursora (skala od 5 do 300 px na jednostkę) |
+| left button | draw (a single click makes a dot) |
+| right or middle button and drag | pan the view |
+| mouse wheel | zoom around the cursor (0.1× to 10×) |
 
-Siatka dobiera odstępy automatycznie (1, 2, 5, 10… × potęga dziesięciu), a krzywe nie są łączone
-przez asymptoty.
+Points outside the canvas are ignored. Very long lines (over 5000 points) are split into several strokes.
 
-### Współpraca
+The eraser does not remove strokes from the list, it paints over them in white. That is why the
+file grows with every stroke. The limit is 20,000 strokes per drawing.
 
-Lista funkcji **i widok** (przesunięcie i powiększenie) są wspólne: zmiana jednej osoby jest wysyłana
-innym. Przy jednoczesnych zmianach wygrywa ostatni zapis.
+### Saving
 
-Plik `.graph` to zwykły JSON, więc można go zapisać i otworzyć gdzie indziej:
+The 💾 icon in the file list saves the drawing as a **PNG** (background and all strokes merged into
+one image). It works even if the drawing is not currently open in a panel.
+
+---
+
+## Function graphs
+
+A graph panel has an expression field and a function list at the top, and a coordinate grid below.
+
+### Adding a function
+
+1. Type an expression in the field (e.g. `x^2` or `sin(x)`).
+2. Press **Enter** or **+ Dodaj** (+ Add).
+3. On an error you see a red message (e.g. "Nieznana funkcja: foo", Unknown function: foo).
+
+Each function gets the next colour from a palette of six. The **×** button next to a function
+removes it. **Wyśrodkuj** (Centre) restores the default view (centre of the plane, 50 px per unit).
+
+### Supported expressions
+
+| What | Syntax |
+|---|---|
+| variable | `x` |
+| operators | `+` `-` `*` `/` `^` (power, right-associative: `2^3^2 = 512`) |
+| parentheses | `( )` |
+| functions | `sin`, `cos`, `tan`, `sqrt`, `abs`, `ln` (natural log), `log` (base 10), `exp` |
+| constants | `pi`, `e` |
+| implicit multiplication | `2x`, `2(x+1)`, `x(x+1)`, `3sin(x)` |
+| numbers | `3`, `2.5`, `1e-3` |
+
+Examples: `x^2 - 4`, `sin(x)/x`, `2^-x`, `sqrt(abs(x))`, `-x^2` (this is `-(x^2)`).
+
+A function needs parentheses: `sin(x)`, not `sin x`. Expressions do not execute any code, they are
+read by a plain parser.
+
+### Controls
+
+| Action | Effect |
+|---|---|
+| right or middle button and drag | pan the view |
+| mouse wheel | zoom around the cursor (scale from 5 to 300 px per unit) |
+
+The grid picks its spacing automatically (1, 2, 5, 10… × a power of ten), and curves are not joined
+across asymptotes.
+
+### Collaboration
+
+The function list **and the view** (pan and zoom) are shared: one person's change is sent to the
+others. With simultaneous changes, the last write wins.
+
+A `.graph` file is plain JSON, so you can save it and open it elsewhere:
 
 ```json
 {"version":1,"functions":[{"expression":"x^2","color":"#5865f2"}],"view":{"scale":50,"offsetX":0,"offsetY":0}}
@@ -294,50 +302,50 @@ Plik `.graph` to zwykły JSON, więc można go zapisać i otworzyć gdzie indzie
 
 ---
 
-## Kalkulator
+## Calculator
 
-Pływające okienko, które można przesuwać i otworzyć kilka naraz (**+ Nowy element → Kalkulator**).
-Jest **lokalny**: nie jest plikiem i nie synchronizuje się z innymi.
+A floating window that you can move, and you can open several at once
+(**+ Nowy element → Kalkulator**). It is **local**: it is not a file and does not sync with others.
 
-| Przycisk | Działanie |
+| Button | Action |
 |---|---|
-| `0`–`9`, `.` | wpisywanie liczby (do 15 znaków, jedna kropka) |
-| `+` `−` `×` `÷` | działania |
-| `=` | wynik |
-| `C` | czyści wszystko |
-| `Del` | kasuje ostatnią cyfrę |
-| `±` | zmienia znak |
+| `0`–`9`, `.` | enter a number (up to 15 characters, one decimal point) |
+| `+` `−` `×` `÷` | operations |
+| `=` | result |
+| `C` | clear everything |
+| `Del` | delete the last digit |
+| `±` | change sign |
 
-Kalkulator liczy **od lewej do prawej, bez priorytetu działań** (jak zwykły kalkulator kieszonkowy):
-`2 + 3 × 4 =` daje `20`, nie `14`. Wyniki są zaokrąglane do 12 cyfr znaczących
-(`0,1 + 0,2 = 0,3`). Dzielenie przez zero daje „Błąd".
+The calculator works **left to right with no operator precedence** (like a basic pocket calculator):
+`2 + 3 × 4 =` gives `20`, not `14`. Results are rounded to 12 significant digits
+(`0.1 + 0.2 = 0.3`). Division by zero gives "Błąd" (Error).
 
 ---
 
-## Gdzie leżą dane i jak je wyciągnąć
+## Where the data lives and how to get it out
 
-Serwer trzyma wszystko w pamięci i zapisuje do **jednego pliku** `workspace.json`: 1 sekundę po
-ostatniej zmianie oraz przy zamknięciu okna. Pliki zostają po zamknięciu programu i wracają
-przy następnym uruchomieniu.
+The server keeps everything in memory and saves it to **a single file**, `workspace.json`: 1 second
+after the last change and when the window is closed. Files remain after you close the program and
+come back on the next start.
 
-| Co | Gdzie (Windows) |
+| What | Where (Windows) |
 |---|---|
-| pliki sesji | `%APPDATA%\splitscreen-workspace\data\workspace.json` |
-| ustawienia (ostatni host, PIN) | `%APPDATA%\splitscreen-workspace\settings.json` |
+| session files | `%APPDATA%\splitscreen-workspace\data\workspace.json` |
+| settings (last host, PIN) | `%APPDATA%\splitscreen-workspace\settings.json` |
 
-Otworzysz ten folder: `Win + R`, wklej `%APPDATA%\splitscreen-workspace\data`, Enter.
+To open that folder: `Win + R`, paste `%APPDATA%\splitscreen-workspace\data`, Enter.
 
-Ten katalog jest taki sam jak w wersji Electron, więc stare dane zostaną wczytane (w tym tła
-rysunków zapisane w starym formacie).
+This directory is the same as in the Electron version, so old data is loaded (including drawing
+backgrounds stored in the old format).
 
-### Wyciąganie plików
+### Getting files out
 
-- **Pojedynczo:** ikona 💾 przy pliku na liście.
-- **Hurtowo (tekst i wykresy)**, PowerShell:
+- **One at a time:** the 💾 icon next to the file in the list.
+- **In bulk (text and graphs)**, PowerShell:
 
 ```powershell
 $d = Get-Content "$env:APPDATA\splitscreen-workspace\data\workspace.json" -Raw | ConvertFrom-Json
-$out = Join-Path $HOME "Desktop\eksport"
+$out = Join-Path $HOME "Desktop\export"
 New-Item -ItemType Directory -Force $out | Out-Null
 foreach ($f in $d.files) {
   if ($null -ne $f.content) {
@@ -346,24 +354,24 @@ foreach ($f in $d.files) {
 }
 ```
 
-Rysunki to lista pociągnięć, więc skrypt ich nie wyeksportuje. Zapisz je ikoną 💾.
+Drawings are a list of strokes, so the script does not export them. Save them with the 💾 icon.
 
-### Czyszczenie
+### Cleaning up
 
-- jeden plik: ikona 🗑,
-- wszystko: zamknij program i usuń `workspace.json` (przy otwartym programie serwer zapisze stan
-  z pamięci z powrotem),
-- osobna sesja próbna: uruchom z innym katalogiem danych (zmienna `DATA_DIR`).
+- one file: the 🗑 icon,
+- everything: close the program and delete `workspace.json` (with the program open, the server would
+  write its in-memory state back),
+- a throwaway session: start with a different data directory (the `DATA_DIR` variable).
 
 ---
 
-## Ustawienia (zmienne środowiskowe)
+## Settings (environment variables)
 
-| Zmienna | Znaczenie | Domyślnie |
+| Variable | Meaning | Default |
 |---|---|---|
-| `PORT` | port serwera sesji | `3000` |
-| `ACCESS_PIN` | PIN wymagany od dołączających | brak (bez PIN-u) |
-| `DATA_DIR` | katalog z `workspace.json` | `%APPDATA%\splitscreen-workspace\data` |
+| `PORT` | session server port | `3000` |
+| `ACCESS_PIN` | PIN required from people who join | none (no PIN) |
+| `DATA_DIR` | directory with `workspace.json` | `%APPDATA%\splitscreen-workspace\data` |
 
 PowerShell:
 
@@ -373,110 +381,110 @@ $env:PORT = "4000"
 .\target\release\splitscreen-workspace.exe
 ```
 
-Inny port musi być podany także przy dołączaniu (`192.168.1.15:4000`).
+A non-default port must also be given when joining (`192.168.1.15:4000`).
 
-**Tryb samego serwera** (bez okna, odpowiednik `node server.js`):
+**Server-only mode** (no window, the equivalent of `node server.js`):
 
 ```powershell
 .\target\release\splitscreen-workspace.exe --server
 ```
 
-Zatrzymanie: `Ctrl + C` (serwer zapisuje stan przed wyjściem).
+Stop with `Ctrl + C` (the server saves its state before exiting).
 
 ---
 
-## Limity
+## Limits
 
-| Rzecz | Limit |
+| Thing | Limit |
 |---|---|
-| liczba plików | 200 |
-| długość nazwy | 100 znaków |
-| plik tekstowy | 5 MB |
-| plik wykresu | 200 KB |
-| obraz tła | ok. 15 MB (po kodowaniu base64) |
-| pociągnięcia na rysunek | 20 000 |
-| punkty w jednym pociągnięciu | 20 000 (linie dłuższe niż 5000 punktów są dzielone) |
-| wiadomość sieciowa | 20 MB |
-| grubość pędzla | 1–50 px |
+| number of files | 200 |
+| name length | 100 characters |
+| text file | 5 MB |
+| graph file | 200 KB |
+| background image | about 15 MB (after base64 encoding) |
+| strokes per drawing | 20,000 |
+| points in one stroke | 20,000 (lines longer than 5000 points are split) |
+| network message | 20 MB |
+| brush thickness | 1–50 px |
 
 ---
 
-## Rozwiązywanie problemów
+## Troubleshooting
 
-| Problem | Co zrobić |
+| Problem | What to do |
 |---|---|
-| `cargo` is not recognized | Rust nie jest zainstalowany albo terminal został otwarty przed instalacją. Zainstaluj z rustup.rs i **otwórz nowy terminal** |
-| Nikt nie może dołączyć | Zezwól programowi na **sieci prywatne** w Zaporze Windows, sprawdź IP (`ipconfig`) i czy wszyscy są w tej samej sieci |
-| Port zajęty | Inna kopia już używa portu 3000. Program działa wtedy jako klient tamtego serwera. Użyj `PORT`, żeby wystartować na innym |
-| „Wymagany PIN" | Wpisz PIN w polu PIN i kliknij **Dołącz** albo podaj go w oknie |
-| Czerwony status „Błąd połączenia" | Host jest wyłączony, adres jest zły albo zapora blokuje. Po poprawieniu kliknij **Dołącz** |
-| Ikona `.exe` się nie pokazuje | Cache ikon Windowsa: skopiuj plik w inne miejsce lub uruchom `ie4uinit.exe -show` |
-| Plik nie tworzy się | Brak połączenia z serwerem, limit 200 plików albo zła nazwa |
-| Ostrzeżenia przy kompilacji | Nie wpływają na działanie programu. Błędy (`error`) wklej do zgłoszenia |
+| `cargo` is not recognized | Rust is not installed, or the terminal was opened before the installation. Install from rustup.rs and **open a new terminal** |
+| Nobody can join | Allow the program on **private networks** in Windows Firewall, check the IP (`ipconfig`) and that everyone is on the same network |
+| Port in use | Another copy already uses port 3000. The program then runs as a client of that server. Use `PORT` to start on a different one |
+| "Wymagany PIN" (PIN required) | Enter the PIN in the PIN field and click **Dołącz**, or type it into the window |
+| Red status "Błąd połączenia" (Connection error) | The host is off, the address is wrong, or the firewall blocks it. After fixing, click **Dołącz** |
+| `.exe` icon does not show | Windows icon cache: copy the file elsewhere or run `ie4uinit.exe -show` |
+| A file is not created | No connection to the server, the 200-file limit, or a bad name |
+| Warnings during compilation | They do not affect how the program works. Include `error` messages in a bug report |
 
 ---
 
-## Bezpieczeństwo
+## Security
 
-Program jest przeznaczony do **zaufanej sieci lokalnej**.
+The program is meant for a **trusted local network**.
 
-- Połączenie nie jest szyfrowane (zwykły WebSocket, `ws://`), więc PIN i treść plików przechodzą
-  przez sieć jawnym tekstem. PIN chroni przed przypadkowym dołączeniem, nie przed podsłuchem.
-- Serwer nasłuchuje na wszystkich interfejsach (`0.0.0.0`). Nie wystawiaj portu 3000 do internetu.
-- Każdy uczestnik może usuwać i zmieniać nazwy wszystkich plików.
-- Serwer waliduje nazwy plików, kolory, rozmiary i liczbę punktów, a błędne wiadomości ignoruje.
-
----
-
-## Różnice względem wersji Electron
-
-- Jeden plik `.exe` zamiast aplikacji Electron.
-- Serwer nie udostępnia już strony w przeglądarce, więc każdy uczestnik używa programu.
-- Pasek narzędzi Painta jest na górze panelu, a nie nad kanwą.
-- Pióro z gumką (rysik) nie jest rozpoznawane.
-- Zmienione ikony i wygląd (m.in. bez pogrubień w kolorowaniu składni).
-- Nieudane upuszczenie pliku na panel niczego nie usuwa z układu.
-- Dane z Electrona (`workspace.json`) wczytują się bez zmian.
+- The connection is not encrypted (plain WebSocket, `ws://`), so the PIN and file contents travel
+  over the network in cleartext. The PIN protects against accidental joining, not against eavesdropping.
+- The server listens on all interfaces (`0.0.0.0`). Do not expose port 3000 to the internet.
+- Every participant can delete and rename all files.
+- The server validates file names, colours, sizes and point counts, and ignores malformed messages.
 
 ---
 
-## Budowa programu (dla programistów)
+## Differences from the Electron version
 
-Program składa się z serwera (axum, WebSocket), klienta sieciowego i interfejsu (egui).
-Serwer działa w tle tego samego procesu, a klient łączy się z nim zwykłym WebSocketem.
+- A single `.exe` instead of an Electron app.
+- The server no longer serves a web page, so every participant uses the program.
+- The Paint toolbar is at the top of the panel, not floating over the canvas.
+- Stylus eraser buttons are not recognised.
+- Changed icons and look (e.g. no bold in syntax colouring).
+- A failed drop of a file onto a panel does not remove anything from the layout.
+- Electron's `workspace.json` loads unchanged.
+
+---
+
+## Internals (for developers)
+
+The program consists of a server (axum, WebSocket), a network client and a UI (egui).
+The server runs in the background of the same process, and the client connects to it over a plain WebSocket.
 
 ```
-src/main.rs      start: serwer w tle + okno; flaga --server
-src/app.rs       interfejs egui: panel boczny, panele, synchronizacja po stronie klienta
-src/server.rs    serwer axum + WebSocket, stan w pamięci, zapis do workspace.json
-src/net.rs       klient sieciowy (wątek, ponawianie połączenia, PIN)
-src/protocol.rs  wiadomości JSON klient <-> serwer
-src/model.rs     typy plików, walidacja nazw i pociągnięć, limity
-src/ot.rs        transformacja operacyjna tekstu (diff, apply, transform)
-src/layout.rs    drzewo paneli, reguła maks. siatki 2×2
-src/paint.rs     raster 2000×1400 (tiny-skia), pociągnięcia, zoom i przesuwanie
-src/graph.rs     wykresy funkcji
-src/expr.rs      parser wyrażeń (bez eval)
-src/calc.rs      kalkulator
-src/jsnum.rs     formatowanie liczb zgodne z JavaScriptem
-src/theme.rs     kolory i styl
-build.rs         osadza ikonę w pliku .exe (Windows)
-tests/session.rs test integracyjny: prawdziwy serwer i dwóch klientów
+src/main.rs      startup: background server + window; the --server flag
+src/app.rs       egui UI: sidebar, panels, client-side synchronisation
+src/server.rs    axum + WebSocket server, in-memory state, saving to workspace.json
+src/net.rs       network client (thread, reconnecting, PIN)
+src/protocol.rs  JSON messages client <-> server
+src/model.rs     file types, name and stroke validation, limits
+src/ot.rs        operational transformation for text (diff, apply, transform)
+src/layout.rs    panel tree, the 2×2 grid rule
+src/paint.rs     2000×1400 raster (tiny-skia), strokes, zoom and pan
+src/graph.rs     function graphs
+src/expr.rs      expression parser (no eval)
+src/calc.rs      calculator
+src/jsnum.rs     JavaScript-compatible number formatting
+src/theme.rs     colours and style
+build.rs         embeds the icon in the .exe (Windows)
+tests/session.rs integration test: a real server and two clients
 ```
 
-### Jak działa synchronizacja tekstu
+### How text synchronisation works
 
-1. Każda zmiana to operacja: „zamień znaki `[od, do)` na tekst".
-2. Klient wysyła naraz jedną niepotwierdzoną operację razem z numerem wersji, na której się opiera.
-3. Serwer przekształca ją względem operacji, które zapisał w międzyczasie, stosuje i rozsyła
-   pozostałym z nowym numerem wersji. Nadawcy odsyła potwierdzenie.
-4. Klient, odbierając cudzą operację, przekształca ją względem własnej niepotwierdzonej oraz
-   jeszcze niewysłanych zmian, i dopiero wtedy stosuje, przesuwając kursor.
-5. Wszystkie wiadomości serwera idą jednym uporządkowanym kanałem, więc klient zawsze widzi cudzą
-   wersję N przed własnym potwierdzeniem wersji N+1. Dzięki temu dokumenty nie rozjeżdżają się.
+1. Every change is an operation: "replace characters `[from, to)` with text".
+2. The client sends one unconfirmed operation at a time, together with the version number it is based on.
+3. The server transforms it against operations it stored in the meantime, applies it, and sends it
+   to the others with a new version number. The sender gets an acknowledgement.
+4. When a client receives someone else's operation, it transforms it against its own unconfirmed
+   operation and any not-yet-sent local edits, and only then applies it, moving the cursor.
+5. All server messages go through a single ordered channel, so a client always sees someone else's
+   version N before its own acknowledgement of version N+1. This keeps documents from diverging.
 
-### Protokół
+### Protocol
 
-Wiadomości to JSON z polem `type` (kebab-case), np. `text-op`, `paint-part`, `paint-stroke`,
-`graph-content-change`, `open-file`, `rename-file`, `delete-file`. Po połączeniu serwer wysyła
-`files-state` z pełnym stanem. PIN jest przekazywany w adresie połączenia: `ws://host:3000/ws?pin=…`.
+Messages are JSON with a `type` field (kebab-case), e.g. `text-op`, `paint-part`, `paint-stroke`,
+`graph-content-change`, `open-file`, `rename-file`, `delete-file`. After connecting, the server sends
+`files-state` with the full state. The PIN is passed in the connection URL: `ws://host:3000/ws?pin=…`.
